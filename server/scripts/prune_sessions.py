@@ -29,15 +29,15 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from open_tutor.debug_log import default_dir  # noqa: E402
+from open_tutor.reviewed_images import sessions_base_dir  # noqa: E402
 
 #: A live call always writes within the last day; never touch such a dir.
 LIVE_GRACE_S = 24 * 3600
 
 
 def base_dir() -> Path:
-    override = os.environ.get("TUTOR_DEBUG_LOG_DIR", "")
-    return Path(override).expanduser() if override else default_dir()
+    """The same directory the worker writes to (shared path selection)."""
+    return sessions_base_dir(os.environ)
 
 
 def base_looks_wrong(base: Path) -> str | None:
@@ -65,17 +65,20 @@ def newest_mtime(session_dir: Path) -> float | None:
             return session_dir.stat().st_mtime
         except OSError:
             return None
-    for root, _dirs, files in os.walk(session_dir, followlinks=False):
-        for name in files:
-            path = Path(root) / name
-            try:
+    def fail(err: OSError) -> None:
+        raise err
+
+    try:
+        for root, _dirs, files in os.walk(session_dir, onerror=fail, followlinks=False):
+            for name in files:
+                path = Path(root) / name
                 if path.is_symlink():
                     continue
                 stamp = path.stat().st_mtime
-            except OSError:
-                continue
-            if newest is None or stamp > newest:
-                newest = stamp
+                if newest is None or stamp > newest:
+                    newest = stamp
+    except OSError:
+        return None  # age unknown: fail closed, the caller skips this session
     if newest is None:
         try:
             newest = session_dir.stat().st_mtime
@@ -107,18 +110,39 @@ def plan(base: Path, days: int, now: float | None = None) -> tuple[list[str], li
 
 
 def run(base: Path, days: int, dry_run: bool) -> tuple[list[str], list[str], list[str], list[str]]:
-    """Delete what ``plan`` marks; return (deleted, kept, skipped, failed)."""
+    """Delete what ``plan`` marks; return (deleted, kept, skipped, failed).
+
+    The base is resolved once and pinned with a directory fd; deletes go
+    through ``rmtree(dir_fd=...)`` so a base symlink retargeted after the
+    scan cannot redirect them. Each session's age is re-checked right
+    before it is removed, so activity since the scan keeps it.
+    """
+    base = base.resolve()
     prune, keep, skipped = plan(base, days)
-    deleted, failed = [], []
-    if not dry_run:
+    deleted: list[str] = []
+    failed: list[str] = []
+    if dry_run or not prune:
+        return deleted, keep, skipped, failed
+    base_fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        pinned = os.fstat(base_fd)
+        cutoff = min(time.time() - days * 86400, time.time() - LIVE_GRACE_S)
         for name in prune:
             try:
-                shutil.rmtree(base / name)
+                now_base = os.stat(base)
+                if (now_base.st_dev, now_base.st_ino) != (pinned.st_dev, pinned.st_ino):
+                    failed.append(name)  # base moved under us: stop touching it
+                    continue
+                newest = newest_mtime(base / name)
+                if newest is None or newest >= cutoff:
+                    keep.append(name)  # unreadable or active since the scan
+                    continue
+                shutil.rmtree(name, dir_fd=base_fd)
                 deleted.append(name)
             except OSError:
                 failed.append(name)
-    else:
-        deleted = []
+    finally:
+        os.close(base_fd)
     return deleted, keep, skipped, failed
 
 
@@ -128,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="print counts only, delete nothing")
     parser.add_argument("--dir", default="", help="sessions dir (default: TUTOR_DEBUG_LOG_DIR or the worker default)")
     args = parser.parse_args(argv)
-    base = Path(args.dir).expanduser() if args.dir else base_dir()
+    base = Path(args.dir) if args.dir else base_dir()
     wrong = base_looks_wrong(base)
     if wrong is not None:
         print(f"prune_sessions: {wrong}", file=sys.stderr)
@@ -143,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         for name in prune:
             print(f"  would delete: {name}")
         return 0
-    deleted, _keep, _skipped, failed = run(base, args.days, dry_run=False)
+    deleted, keep, skipped, failed = run(base, args.days, dry_run=False)
     print(f"prune_sessions: base={base} days={args.days} deleted={len(deleted)} kept={len(keep)} skipped={len(skipped)} failed={len(failed)}")
     for name in deleted:
         print(f"  deleted: {name}")

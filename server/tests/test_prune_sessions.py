@@ -101,3 +101,67 @@ def test_only_direct_children_are_touched(tmp_path):
     assert prune_sessions.main(["--dir", str(base), "--days", "90"]) == 0
     assert (base / "stray.json").is_file()  # files are never deleted
     assert not (base / "tutor-old").exists()
+
+
+def test_unreadable_subdir_fails_closed(tmp_path):
+    base = tmp_path / "sessions"
+    session = make_session(base, "tutor-locked", 120 * DAY)
+    (session / "pages").chmod(0)
+    try:
+        if os.access(session / "pages", os.R_OK):  # running as root: chmod has no effect
+            return
+        deleted, _keep, skipped, _failed = prune_sessions.run(base, 90, dry_run=False)
+        assert deleted == []
+        assert "tutor-locked" in skipped
+        assert (session / "events.jsonl").exists()
+    finally:
+        (session / "pages").chmod(0o700)
+
+
+def test_activity_after_scan_keeps_session(tmp_path, monkeypatch):
+    base = tmp_path / "sessions"
+    session = make_session(base, "tutor-woke", 120 * DAY)
+    real_plan = prune_sessions.plan
+
+    def plan_then_write(*args, **kwargs):
+        result = real_plan(*args, **kwargs)
+        (session / "events.jsonl").write_text("{}\n{}\n", encoding="utf-8")  # a call resumes
+        return result
+
+    monkeypatch.setattr(prune_sessions, "plan", plan_then_write)
+    deleted, keep, _skipped, _failed = prune_sessions.run(base, 90, dry_run=False)
+    assert deleted == []
+    assert "tutor-woke" in keep
+    assert session.exists()
+
+
+def test_retargeted_base_symlink_cannot_redirect_deletes(tmp_path, monkeypatch):
+    real = tmp_path / "real-sessions"
+    make_session(real, "tutor-old", 120 * DAY)
+    elsewhere = tmp_path / "elsewhere"
+    victim = make_session(elsewhere, "tutor-old", 120 * DAY)
+    link = tmp_path / "sessions"
+    link.symlink_to(real)
+    real_plan = prune_sessions.plan
+
+    def plan_then_retarget(*args, **kwargs):
+        result = real_plan(*args, **kwargs)
+        link.unlink()
+        link.symlink_to(elsewhere)
+        return result
+
+    monkeypatch.setattr(prune_sessions, "plan", plan_then_retarget)
+    deleted, _keep, _skipped, _failed = prune_sessions.run(link, 90, dry_run=False)
+    assert deleted == ["tutor-old"]
+    assert not (real / "tutor-old").exists()
+    assert victim.exists()
+
+
+def test_base_dir_matches_worker(monkeypatch, tmp_path):
+    from open_tutor.reviewed_images import sessions_base_dir
+
+    monkeypatch.setenv("TUTOR_DEBUG_LOG_DIR", "")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert prune_sessions.base_dir() == sessions_base_dir(os.environ)
+    monkeypatch.setenv("TUTOR_DEBUG_LOG_DIR", "~/sessions")
+    assert prune_sessions.base_dir() == sessions_base_dir(os.environ) == Path("~/sessions")
