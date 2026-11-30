@@ -225,6 +225,22 @@ const BOOK: Record<BandId, Book> = {
   },
 };
 
+/** Under-13 notice: one calm line directly below the start button, only on
+ *  the Åk 1–6 band (primary). No checkbox, no blocking — just a pointer to
+ *  /integritet. Rendered last in the start row (flex-basis 100%), so it
+ *  wraps onto its own line without moving the button. */
+export function StartConsentNote({ band }: { band: BandId }) {
+  if (band !== 'primary') return null;
+  return (
+    <p className="tp-consent">
+      {t('consent.under13')}
+      <span aria-hidden="true"> · </span>
+      <span className="tp-sr">, </span>
+      <a href="/integritet">{t('consent.privacyLink')}</a>
+    </p>
+  );
+}
+
 /** Quiet voice waveform (CSS bars). Moves only while the greeting plays. */
 function Wave({ bars = 23, live = false, className = '' }: { bars?: number; live?: boolean; className?: string }) {
   return (
@@ -363,6 +379,7 @@ export function Hero({ band, hello, start }: { band: BandConfig; hello?: ReactNo
         <div className="tp-cta-row">
           <StartButton band={band} label={start.label} disabled={start.disabled} onClick={start.onStart} />
           <ListenButton band={band} />
+          <StartConsentNote band={band.id} />
         </div>
         <QuietPrice />
       </div>
@@ -493,6 +510,7 @@ export function ClosingCta({ band, start }: { band: BandConfig; start: StartProp
         <div className="tp-cta-row">
           <StartButton band={band} label={start.label} disabled={start.disabled} onClick={start.onStart} />
           <ListenButton band={band} />
+          <StartConsentNote band={band.id} />
         </div>
       </div>
     </section>

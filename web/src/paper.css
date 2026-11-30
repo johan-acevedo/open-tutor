@@ -466,6 +466,29 @@ html:has(.tp) body {
   font-weight: 700;
 }
 
+/* Under-13 notice under the primary start button: small and calm, its own
+ *  line (flex-basis 100%) so the start button never moves. Inherits the
+ *  closing strip's centering on .tp-close. */
+.tp-consent {
+  flex-basis: 100%;
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--tp-mute);
+}
+
+.tp-consent a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--tp-rule2);
+  text-underline-offset: 2px;
+}
+
+.tp-consent a:hover {
+  color: var(--tp-ink);
+  text-decoration-color: var(--tp-coral);
+}
+
 /* ---------- Showcase: exercise book + call window ---------- */
 
 .tp-show {

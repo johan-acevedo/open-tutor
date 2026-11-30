@@ -5,7 +5,10 @@ import { PaperFooter, PaperMast, PaperPage } from './Paper';
 const SECTIONS: Array<[SvKey, SvKey]> = [
   ['privacy.browserTitle', 'privacy.browserBody'],
   ['privacy.sendTitle', 'privacy.sendBody'],
+  ['privacy.improveTitle', 'privacy.improveBody'],
+  ['privacy.childrenTitle', 'privacy.childrenBody'],
   ['privacy.statsTitle', 'privacy.statsBody'],
+  ['privacy.rightsTitle', 'privacy.rightsBody'],
 ];
 
 /** Public privacy page at /integritet: a short, calm statement of how

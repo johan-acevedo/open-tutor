@@ -13,8 +13,11 @@ if [[ -n ${1:-} ]]; then git fetch -q origin && git checkout -q "$1" && git pull
 mkdir -p ~/.config/systemd/user
 ln -sf "$repo/deploy/open-tutor-web.service" ~/.config/systemd/user/
 ln -sf "$repo/deploy/open-tutor-agent.service" ~/.config/systemd/user/
+ln -sf "$repo/deploy/open-tutor-prune.service" ~/.config/systemd/user/
+ln -sf "$repo/deploy/open-tutor-prune.timer" ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable -q --now open-tutor-web.service open-tutor-agent.service
+systemctl --user enable -q --now open-tutor-prune.timer
 systemctl --user restart open-tutor-web.service open-tutor-agent.service
 sleep 4
 curl -fsS "http://${TUTOR_BIND:-127.0.0.1}:8710/api/health" && echo

@@ -4,6 +4,32 @@ Lead: the thread "state of the project" (Claude, 2026-11-12). The lead keeps thi
 Workers read it before starting and report against it. Decisions here were agreed with Johan
 on 2026-11-12 unless marked open.
 
+## 2026-11-30: truthful privacy page, 90-day retention, under-13 notice
+
+- **Privacy page (/integritet) made truthful.** It now says what we store: recordings and
+  transcripts are kept to improve Talarum, the AI model we use today may train on the
+  conversation text (keeps the service cheap while we test), and everything we save is
+  deleted after at most 90 days. New sections: what the browser keeps, what is sent
+  during the call, how we improve Talarum, children under 13 (need a parent's
+  permission), statistics, and rights (write to hej@talarum.se, or IMY).
+- **Session logs pruned after 90 days.** New `server/scripts/prune_sessions.py` deletes
+  session directories (`events.jsonl`/`report.json`, `pages/`, `images/`) whose newest
+  file is older than N days (default 90, `--days`, `--dry-run` prints counts only).
+  It never prints transcript content or learner names (counts and dir names only),
+  never deletes a directory with a file from the last 24 h (a live call), only touches
+  direct children of the sessions dir, and refuses a missing or wrong base (`/` or
+  home). Daily `open-tutor-prune.timer` (Persistent) runs it via `with-env`; unit
+  tests cover old/recent/live/dry-run/refusals. LiveKit Cloud deletes recorded
+  audio/transcripts after 30 days by default (its agent observability retention), so no
+  code was needed there.
+- **Under-13 notice on the åk 1–6 band only.** One calm line directly below the primary
+  start button ("Prata med Räven"): "Under 13 år: med en förälders lov · Integritet"
+  (link to /integritet). Shows on `/` and `/ak1-6` (hero and closing CTA), never on
+  `/hogstadiet` or `/gymnasiet`. No checkbox, no blocking.
+- **`TUTOR_MAX_SESSIONS_PER_HOUR` on prod raised from 12 to 40** (2026-11-30, env file
+  change + web restart only; backup `env.bak-20261130-cap12`). The cap line below in
+  "Where things run" now reads 40.
+
 ## 2026-11-28: middle-band companion named Linnea
 
 Bella (`eleven_v4_turbo`) occasionally pronounced the silent `d` in *Lodjuret*; the pronunciation
@@ -838,7 +864,8 @@ served corpora and cached indexes).
   2026-11-13 (the only mode since PR #73). Last deploy 2026-11-25: `d922f5d` (#92, call view concept A, firm companion and new menu; static-only, same procedure as below; one browser + agent room had been open for ~2 h past midnight, so the swap went ahead with it open: a file swap does not restart the service, and the open page keeps its loaded code and old hashed assets; verified afterwards with a live desktop call on tutor.labtopia.dev), before that 2026-11-24: `5faa730` (#89 and #90, the landing page; static-only: no server change since `e338921`, so the page was built into `web/dist-new` beside the old one, old hashed assets copied in, and swapped with `mv` after a LiveKit check showed no rooms; no service restart; previous build kept as `web/dist-old` for rollback), before that 2026-11-23: `e338921` (#86 stale TTS sockets dropped, #87 comma-paired points and shape lint; #85 pose cache-bust went out static-only 2026-11-19), before that 2026-11-19 evening: `f4356d8` (#83 page answers wait, #84 steady companion), before that 2026-11-19: `0bec30e` (PRs #77–#81:
   bands on tutor/tutor2/tutor3, companions, voice-first start, catalogues).
   `TUTOR_ACCESS_CODE` removed from the env file: access is Sweden-only
-  (`TUTOR_ALLOWED_COUNTRIES=SE`) with `TUTOR_MAX_SESSIONS_PER_HOUR=12` as the only cost cap.
+  (`TUTOR_ALLOWED_COUNTRIES=SE`) with `TUTOR_MAX_SESSIONS_PER_HOUR=40` as the only cost cap
+  (raised from 12 on 2026-11-30; env backup `env.bak-20261130-cap12`).
   Rollback commit `9063c47`, env backup `env.bak-20261119-predeploy`. The restart cut
   one lesson that started 13 s after the idle check (LiveKit re-dispatched it to the new
   worker): check for a live call in the same command as the restart. It is a public test: deploy only with Johan's go, and never
