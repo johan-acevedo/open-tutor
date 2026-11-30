@@ -302,6 +302,30 @@ bin/with-env uv run python scripts/debug_sessions.py --show tutor-XXXX
 
 Default off, so open-source adopters get no behaviour or file change.
 
+## Session log retention (90 days)
+
+Session directories are deleted automatically after 90 days — the retention the privacy
+page promises. `scripts/prune_sessions.py` (run daily by the `open-tutor-prune.timer`
+systemd unit, installed by `deploy/install.sh`) deletes session directories whose newest
+file is older than N days (default 90; `--days` overrides, `--dry-run` prints counts
+only). It only touches direct children of `TUTOR_DEBUG_LOG_DIR`, refuses to run when the
+base dir does not exist or looks wrong (`/` or home), and never deletes a directory with
+any file modified in the last 24 h, so a live call is never pruned mid-session. It picks
+the directory with the worker's own path logic (`sessions_base_dir`), pins it before
+deleting, re-checks each session's age just before removing it, and skips any session
+whose age it cannot read. Output is counts and directory names only — never transcript
+content or learner names. To install only the timer on a running host (no build, no
+service restart): `deploy/install.sh --prune-timer-only`.
+
+```bash
+bin/with-env uv run python scripts/prune_sessions.py --dry-run
+bin/with-env uv run python scripts/prune_sessions.py --days 30 --dry-run
+```
+
+Unit tests live in `tests/test_prune_sessions.py` and run against a temp dir. LiveKit Cloud
+deletes recorded audio/transcripts after 30 days by default (its agent observability
+retention), so no code was needed there.
+
 The trail's config snapshot also records analytics state as `posthog_enabled`
 (`"1"`/`"0"`): the project token itself is never written anywhere server-side.
 See [hosting](../deploy/README.md) for turning PostHog on.

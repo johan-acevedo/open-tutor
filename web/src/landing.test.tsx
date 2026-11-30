@@ -440,3 +440,20 @@ describe('household picker entry', () => {
     expect(screen.queryByText('Hej Elsa!')).toBeNull();
   });
 });
+
+describe('under-13 notice', () => {
+  it('shows under the primary start buttons only', () => {
+    firstVisit('primary');
+    const notes = screen.getAllByText(/Under 13 år: med en förälders lov/);
+    expect(notes).toHaveLength(2);
+    for (const note of notes) {
+      expect(within(note).getByRole('link', { name: 'Integritet' }).getAttribute('href')).toBe('/integritet');
+    }
+    cleanup();
+    firstVisit('middle');
+    expect(screen.queryByText(/Under 13 år/)).toBeNull();
+    cleanup();
+    firstVisit('upper');
+    expect(screen.queryByText(/Under 13 år/)).toBeNull();
+  });
+});

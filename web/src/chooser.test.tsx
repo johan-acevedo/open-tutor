@@ -158,6 +158,27 @@ describe('ChooserPage sections', () => {
   });
 });
 
+describe('Under-13 notice', () => {
+  it('shows one calm line with an Integritet link under each primary start button', () => {
+    render(<ChooserPage onBegin={() => {}} starting={false} />);
+    const notes = screen.getAllByText(/Under 13 år: med en förälders lov/);
+    // Hero and closing call to action each carry the line.
+    expect(notes).toHaveLength(2);
+    for (const note of notes) {
+      const link = within(note).getByRole('link', { name: 'Integritet' });
+      expect(link.getAttribute('href')).toBe('/integritet');
+      expect(note.className).toContain('tp-consent');
+    }
+    // The line sits after its start button, never inside it.
+    const buttons = screen.getAllByRole('button', { name: 'Prata med Räven' });
+    expect(buttons).toHaveLength(2);
+    for (let i = 0; i < 2; i++) {
+      expect(buttons[i].compareDocumentPosition(notes[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(notes[i].closest('button')).toBeNull();
+    }
+  });
+});
+
 describe('HouseholdPicker focus', () => {
   it('moves focus to its heading when it opens', () => {
     render(
@@ -205,9 +226,12 @@ describe('PrivacyPage', () => {
     const onBack = vi.fn();
     render(<PrivacyPage onBack={onBack} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Om Talarum och din integritet' })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'Det som stannar i webbläsaren' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Det som sparas i webbläsaren' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Det som skickas under samtalet' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Så gör vi Talarum bättre' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Barn under 13 år' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Statistik och reklam' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Dina rättigheter' })).toBeDefined();
     const mail = screen.getByRole('link', { name: 'hej@talarum.se' });
     expect(mail.getAttribute('href')).toBe('mailto:hej@talarum.se');
     fireEvent.click(screen.getByRole('button', { name: 'Tillbaka till start' }));
@@ -297,6 +321,12 @@ describe('EndCard share', () => {
 describe('PrivacyPage honesty', () => {
   it('says the stored details travel with the call', () => {
     render(<PrivacyPage onBack={() => {}} />);
-    expect(document.body.textContent).toContain('När ett samtal börjar skickas uppgifterna med');
+    expect(document.body.textContent).toContain('så att nästa samtal kan fortsätta där ni slutade');
+  });
+
+  it('states the 90-day deletion and the AI training use', () => {
+    render(<PrivacyPage onBack={() => {}} />);
+    expect(document.body.textContent).toContain('raderas efter högst 90 dagar');
+    expect(document.body.textContent).toContain('får använda samtalstexten för att träna sina modeller');
   });
 });
