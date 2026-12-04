@@ -56,7 +56,13 @@ from .tts_fallback import (
     describe_tts,
     parse_cooldown_s,
 )
-from .multi_speaker import SpeakerTurnTracker, diarization_enabled, prune_quiet_turns
+from .multi_speaker import (
+    WORKER_NOTE_KEY,
+    SpeakerTurnTracker,
+    diarization_enabled,
+    prune_quiet_turns,
+    strip_speaker_tags,
+)
 from .turn_detector import hold_hesitations
 from .screen_context import (
     count_screen_shots,
@@ -158,22 +164,28 @@ def interruption_options(environ: dict[str, str] | Any | None = None) -> dict[st
     still letting a real interruption stop the tutor promptly. False
     interruptions resume after ``TUTOR_FALSE_INTERRUPT_TIMEOUT_S`` (default 1.5 s)
     of quiet so stray room talk does not leave the tutor cut off mid-thought.
+    Invalid or negative values fail at boot rather than silently coercing.
     """
     env = os.environ if environ is None else environ
 
-    def _num(name: str, default: float) -> float:
-        try:
-            raw = env.get(name)
-            return float(raw) if raw not in (None, "") else default
-        except (TypeError, ValueError):
+    def _non_negative(name: str, default: float) -> float:
+        raw = env.get(name)
+        if raw in (None, ""):
             return default
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"{name} must be a non-negative number, not {raw!r}") from None
+        if value < 0:
+            raise ValueError(f"{name} must be a non-negative number, not {raw!r}")
+        return value
 
     return {
         "enabled": True,
         "mode": "vad",
-        "min_duration": max(0.0, _num("TUTOR_INTERRUPT_MIN_S", 0.6)),
+        "min_duration": _non_negative("TUTOR_INTERRUPT_MIN_S", 0.6),
         "resume_false_interruption": True,
-        "false_interruption_timeout": max(0.0, _num("TUTOR_FALSE_INTERRUPT_TIMEOUT_S", 1.5)),
+        "false_interruption_timeout": _non_negative("TUTOR_FALSE_INTERRUPT_TIMEOUT_S", 1.5),
     }
 
 
@@ -1147,9 +1159,7 @@ async def wait_until_settled(session: Any, *, poll_s: float = 0.3, max_polls: in
 _TRAILING_QUESTION = re.compile(r"\?[\s\"'»«”“’‘)\]]*$")
 _EVENT_PREFIXES = ("[Session event", "[Screen page", "[Screen change")
 # ChatMessage.extra key on worker-written notes (shared homework, a page answer
-# the child also said aloud). Provider formats keep only their own extra keys,
-# so it never leaves the worker.
-WORKER_NOTE_KEY = "open_tutor_note"
+# the child also said aloud) is imported from multi_speaker.WORKER_NOTE_KEY.
 
 
 def worker_note_extra(kind: str) -> dict[str, dict[str, str]]:
@@ -1349,9 +1359,10 @@ def prewarm(proc: JobProcess) -> None:
     # filter then loads its native side here: on 2026-11-14 the first import inside a
     # session blocked the loop for about a second and pushed the greeting back.
     noise.warm_up(noise.noise_cancellation_mode())
-    # Same for a misspelt TUTOR_TURN_DETECTION or TUTOR_STT_DIARIZATION: fail at boot.
+    # Same for misspelt turn/diarization/interruption settings: fail at boot.
     turn_detection_options()
     diarization_enabled()
+    interruption_options()
     proc.userdata["vad"] = silero.VAD.load(min_silence_duration=0.5)
     warm_up()
     # The first analytics capture inside a session blocked the loop importing the
@@ -1563,6 +1574,9 @@ async def entrypoint(ctx: JobContext) -> None:
         if not text or (role == "user" and text.startswith("[Session event")):
             return
         if role == "user":
+            text = strip_speaker_tags(text)
+            if not text:
+                return
             page_answers.child_spoke(text)
         screen.add_turn("child" if role == "user" else "tutor", text)
 

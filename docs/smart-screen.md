@@ -11,13 +11,18 @@ tell speakers apart without blocking secondary voices (unlike single-speaker Voi
 and without letting side conversations pile up in context.
 
 - **Soniox `stt-rt-v6` + speaker diarization (`TUTOR_STT_DIARIZATION=1`, default on).**
-  `build_stt()` now defaults to `stt-rt-v6` (replacing `stt-rt-v5`) with
-  `enable_speaker_diarization=True`. `SpeakerTurnTracker` (`server/open_tutor/multi_speaker.py`)
-  captures per-segment `speaker_id` from finalized STT events without mutating the STT stream
-  (so browser captions stay clean), and prefixes the LLM's `ChatMessage` in
-  `on_user_turn_completed` with `[Speaker 1]`, `[Speaker 2]`, etc. Typed messages and
-  diarization-off sessions pass through untouched. Debug logs record `turn_speakers` with
-  opaque speaker IDs and counts only, never transcript text.
+  `build_stt()` now defaults to `stt-rt-v6` (replacing `stt-rt-v5`, scheduled for removal
+  2026-12-15) with `enable_speaker_diarization=True`. `SpeakerTurnTracker`
+  (`server/open_tutor/multi_speaker.py`) captures per-segment `speaker_id` from finalized STT
+  events without mutating the STT stream (so browser captions stay clean), annotates the LLM's
+  `ChatMessage` in place in `on_user_turn_completed` with `[Speaker 1]`, `[Speaker 2]`, etc.
+  (dropping stale segments from skipped hooks like talking over the greeting), and strips tags
+  again in `forward_screen_turn` before `PageAnswers` and the Screen see child text. Typed
+  messages and diarization-off sessions pass through untouched. Debug logs record `turn_speakers`
+  with opaque speaker IDs and `speakers_seen_total` only, never transcript text. Known SDK
+  quirks: `livekit-plugins-soniox` assigns each finalized segment the first token's `speaker_id`,
+  and mutating `new_message`/`turn_ctx` in `on_user_turn_completed` would invalidate LiveKit's
+  preemptive generation if turn detection ever switches away from `stt`.
 - **Prompt guidance for shared microphones (`server/open_tutor/prompt.py`).** The tutor is told
   that `[Speaker N]` tags mean multiple people may be sharing a mic, to track who asked what
   without needing names, to call `stay_quiet` when people talk to each other, and never to read

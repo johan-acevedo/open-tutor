@@ -4,10 +4,11 @@ Two small pieces that let one tutor handle noisy rooms and shared speakerphones
 without voiceprint enrollment or push-to-talk:
 
 1. ``SpeakerTurnTracker`` watches the Soniox STT event stream for finalized
-   segments carrying ``speaker_id`` and prefixes the LLM's ``ChatMessage`` with
+   segments carrying ``speaker_id`` and annotates the LLM's ``ChatMessage`` with
    ``[Speaker 1]`` / ``[Speaker 2]`` in ``on_user_turn_completed``. Because the
-   prefix is added there rather than in ``stt_node``, browser captions stay
-   clean while the model sees who said what across the session.
+   prefix is added there rather than in ``stt_node`` — and stripped again before
+   forwarding to the Screen or ``PageAnswers`` — captions and screen prompts
+   stay clean while the model sees who said what across the session.
 
 2. ``prune_quiet_turns`` removes completed ``stay_quiet`` turns (the ignored
    side-chatter user message plus the ``stay_quiet`` tool call and its output)
@@ -19,17 +20,27 @@ without voiceprint enrollment or push-to-talk:
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import AsyncIterable, AsyncIterator
 from typing import Any
 
 from livekit.agents import llm, stt
 
+from .screen_context import SCREEN_EXTRA_KEY
+
 ENV_DIARIZATION = "TUTOR_STT_DIARIZATION"
 _TRUE = frozenset({"1", "true", "yes", "on"})
 _FALSE = frozenset({"0", "false", "no", "off"})
 
+# ChatMessage.extra key on worker-written notes (shared homework, a page answer
+# the child also said aloud). Imported by agent.py so both share one constant.
+WORKER_NOTE_KEY = "open_tutor_note"
+
 # Extra keys that mark worker-injected messages (never pruned as side chatter).
-_PROTECTED_EXTRA_KEYS = ("open_tutor_worker_note", "open_tutor_screen")
+PROTECTED_EXTRA_KEYS = (WORKER_NOTE_KEY, SCREEN_EXTRA_KEY)
+
+_SPEAKER_ID_RE = re.compile(r"^[A-Za-z0-9]{1,8}$")
+_SPEAKER_TAG_RE = re.compile(r"\[Speaker [A-Za-z0-9]{1,8}\]\s*")
 
 
 def diarization_enabled(environ: dict[str, str] | Any | None = None) -> bool:
@@ -51,15 +62,49 @@ def diarization_enabled(environ: dict[str, str] | Any | None = None) -> bool:
     )
 
 
+def strip_speaker_tags(text: str) -> str:
+    """Remove ``[Speaker N] `` annotations before passing child text to the Screen
+    or ``PageAnswers`` (whose numeric heuristic would otherwise read the speaker
+    number as a spoken digit)."""
+    return _SPEAKER_TAG_RE.sub("", text).strip()
+
+
 def _clean_speaker_id(value: Any) -> str | None:
     if value is None:
         return None
     text = str(value).strip()
-    return text or None
+    if not text or not _SPEAKER_ID_RE.fullmatch(text):
+        return None
+    return text
+
+
+def _match_segments_in_text(
+    segments: list[tuple[str | None, str]], message_text: str
+) -> list[tuple[str | None, int]]:
+    """Return ``(speaker_id, char_offset)`` for buffered segments that actually
+    appear in ``message_text`` in order.
+
+    Drops stale segments left behind when a previous turn skipped
+    ``on_user_turn_completed`` (for example talking over an uninterruptible
+    greeting) instead of merging them into the next turn.
+    """
+    haystack = message_text.casefold()
+    matched: list[tuple[str | None, int]] = []
+    cursor = 0
+    for sid, seg_text in segments:
+        needle = seg_text.strip().casefold()
+        if not needle:
+            continue
+        pos = haystack.find(needle, cursor)
+        if pos == -1:
+            continue
+        matched.append((sid, pos))
+        cursor = pos + len(needle)
+    return matched
 
 
 class SpeakerTurnTracker:
-    """Captures per-segment ``speaker_id`` values from STT and formats turns for the LLM."""
+    """Captures per-segment ``speaker_id`` values from STT and annotates turns for the LLM."""
 
     def __init__(self) -> None:
         self._segments: list[tuple[str | None, str]] = []
@@ -88,61 +133,59 @@ class SpeakerTurnTracker:
             yield event
 
     def format_turn(self, new_message: llm.ChatMessage) -> dict[str, Any] | None:
-        """Prefix ``new_message`` with ``[Speaker N]`` tags for the LLM.
+        """Annotate ``new_message`` in place with ``[Speaker N]`` tags for the LLM.
 
-        Consumes buffered segments for the completed turn. Returns a privacy-safe
-        summary dict (speaker IDs and counts only, never transcript text) when
-        tags were applied, or ``None`` when no speaker IDs were present (e.g.
-        diarization disabled or a typed message).
+        Consumes buffered segments for the completed turn, keeping only segments
+        whose text appears in ``new_message`` (dropping stale segments from
+        skipped hooks). Never discards or rewrites transcript words. Returns a
+        privacy-safe summary dict (speaker IDs and counts only, never transcript
+        text) when tags were applied, or ``None`` otherwise.
         """
         segments = self._segments
         self._segments = []
         if not segments:
             return None
 
+        text_idx = next(
+            (i for i, part in enumerate(new_message.content) if isinstance(part, str)),
+            None,
+        )
+        if text_idx is None:
+            return None
+        message_text = new_message.content[text_idx]
+
+        matched = _match_segments_in_text(segments, message_text)
         distinct: list[str] = []
-        for sid, _ in segments:
+        for sid, _ in matched:
             if sid is not None and sid not in distinct:
                 distinct.append(sid)
         if not distinct:
             return None
 
         if len(distinct) == 1:
-            prefix = f"[Speaker {distinct[0]}] "
-            _prefix_message(new_message, prefix)
+            new_message.content[text_idx] = f"[Speaker {distinct[0]}] {message_text}"
         else:
-            # Multiple speakers spoke within one endpoint window: collapse
-            # consecutive segments from the same speaker while preserving any
-            # non-string content parts (such as images).
-            grouped: list[tuple[str | None, list[str]]] = []
-            for sid, text in segments:
-                if grouped and grouped[-1][0] == sid:
-                    grouped[-1][1].append(text)
-                else:
-                    grouped.append((sid, [text]))
-            formatted = " ".join(
-                f"[Speaker {sid}] {' '.join(texts)}" if sid is not None else " ".join(texts)
-                for sid, texts in grouped
-            )
-            non_text = [part for part in new_message.content if not isinstance(part, str)]
-            new_message.content[:] = [formatted, *non_text]
+            # Insert [Speaker N] tags in place at speaker-change boundaries so
+            # every word of LiveKit's transcript is preserved verbatim.
+            boundaries: list[tuple[int, str]] = []
+            last_sid: str | None = None
+            for sid, offset in matched:
+                if sid is not None and sid != last_sid:
+                    boundaries.append((offset, sid))
+                    last_sid = sid
+            annotated = message_text
+            for offset, sid in reversed(boundaries):
+                annotated = f"{annotated[:offset]}[Speaker {sid}] {annotated[offset:]}"
+            new_message.content[text_idx] = annotated
 
-        return {"speakers": distinct, "speakers_seen": len(self.speakers_seen)}
-
-
-def _prefix_message(message: llm.ChatMessage, prefix: str) -> None:
-    for idx, part in enumerate(message.content):
-        if isinstance(part, str):
-            message.content[idx] = prefix + part
-            return
-    message.content.insert(0, prefix.rstrip())
+        return {"speakers": distinct, "speakers_seen_total": len(self.speakers_seen)}
 
 
 def _is_prunable_user_message(item: Any) -> bool:
     if getattr(item, "type", None) != "message" or getattr(item, "role", None) != "user":
         return False
     extra = getattr(item, "extra", None)
-    if isinstance(extra, dict) and any(k in extra for k in _PROTECTED_EXTRA_KEYS):
+    if isinstance(extra, dict) and any(k in extra for k in PROTECTED_EXTRA_KEYS):
         return False
     content = getattr(item, "content", None) or []
     return all(isinstance(part, str) for part in content)
