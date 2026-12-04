@@ -4,6 +4,40 @@ Lead: the thread "state of the project" (Claude, 2026-11-12). The lead keeps thi
 Workers read it before starting and report against it. Decisions here were agreed with Johan
 on 2026-11-12 unless marked open.
 
+## 2026-12-04: multi-speaker diarization, `stay_quiet` pruning, and interruption tuning
+
+Shared speakerphones (several students around one phone) and noisy rooms need the tutor to
+tell speakers apart without blocking secondary voices (unlike single-speaker Voice Focus / BVC)
+and without letting side conversations pile up in context.
+
+- **Soniox `stt-rt-v6` + speaker diarization (`TUTOR_STT_DIARIZATION=1`, default on).**
+  `build_stt()` now defaults to `stt-rt-v6` (replacing `stt-rt-v5`, scheduled for removal
+  2026-12-15) with `enable_speaker_diarization=True`. `SpeakerTurnTracker`
+  (`server/open_tutor/multi_speaker.py`) captures per-segment `speaker_id` from finalized STT
+  events without mutating the STT stream (so browser captions stay clean), annotates the LLM's
+  `ChatMessage` in place in `on_user_turn_completed` with `[Speaker 1]`, `[Speaker 2]`, etc.
+  (dropping stale segments from skipped hooks like talking over the greeting), and strips tags
+  again in `forward_screen_turn` before `PageAnswers` and the Screen see child text. Typed
+  messages and diarization-off sessions pass through untouched. Debug logs record `turn_speakers`
+  with opaque speaker IDs and `speakers_seen_total` only, never transcript text. Known SDK
+  quirks: `livekit-plugins-soniox` assigns each finalized segment the first token's `speaker_id`,
+  and mutating `new_message`/`turn_ctx` in `on_user_turn_completed` would invalidate LiveKit's
+  preemptive generation if turn detection ever switches away from `stt`.
+- **Prompt guidance for shared microphones (`server/open_tutor/prompt.py`).** The tutor is told
+  that `[Speaker N]` tags mean multiple people may be sharing a mic, to track who asked what
+  without needing names, to call `stay_quiet` when people talk to each other, and never to read
+  speaker tags aloud.
+- **Prune ignored `stay_quiet` turns (`prune_quiet_turns`).** At the start of the next
+  `on_user_turn_completed`, completed solo `stay_quiet` turns (the ignored plain user message,
+  `function_call`, and `function_call_output`) are removed from both `self.chat_ctx` and
+  `turn_ctx` (`quiet_turns_pruned {count}`). Worker notes, screen messages, homework images,
+  and multi-tool batches are never touched.
+- **Interruption tuning (`interruption_options`).** `TUTOR_INTERRUPT_MIN_S` raised from `0.4`
+  to `0.6` s (filters short coughs/clatter), with explicit `resume_false_interruption=True`
+  and `TUTOR_FALSE_INTERRUPT_TIMEOUT_S=1.5` s so brief stray room sound resumes the tutor's
+  sentence instead of cutting it off.
+- **Not yet tested in a real multi-person room:** live speakerphone call by Johan after deploy.
+
 ## 2026-11-30: truthful privacy page, 90-day retention, under-13 notice
 
 - **Privacy page (/integritet) made truthful.** It now says what we store: recordings and
