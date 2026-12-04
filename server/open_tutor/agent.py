@@ -56,6 +56,7 @@ from .tts_fallback import (
     describe_tts,
     parse_cooldown_s,
 )
+from .multi_speaker import SpeakerTurnTracker, diarization_enabled, prune_quiet_turns
 from .turn_detector import hold_hesitations
 from .screen_context import (
     count_screen_shots,
@@ -150,11 +151,38 @@ def hesitation_hold_s(environ: dict[str, str] | Any | None = None) -> float:
     return 0.0 if mode == "stt" else max(0.0, max_delay - min_delay)
 
 
+def interruption_options(environ: dict[str, str] | Any | None = None) -> dict[str, Any]:
+    """Interruption handling for the AgentSession.
+
+    ``TUTOR_INTERRUPT_MIN_S`` (default 0.6 s) filters short coughs/clatter while
+    still letting a real interruption stop the tutor promptly. False
+    interruptions resume after ``TUTOR_FALSE_INTERRUPT_TIMEOUT_S`` (default 1.5 s)
+    of quiet so stray room talk does not leave the tutor cut off mid-thought.
+    """
+    env = os.environ if environ is None else environ
+
+    def _num(name: str, default: float) -> float:
+        try:
+            raw = env.get(name)
+            return float(raw) if raw not in (None, "") else default
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "enabled": True,
+        "mode": "vad",
+        "min_duration": max(0.0, _num("TUTOR_INTERRUPT_MIN_S", 0.6)),
+        "resume_false_interruption": True,
+        "false_interruption_timeout": max(0.0, _num("TUTOR_FALSE_INTERRUPT_TIMEOUT_S", 1.5)),
+    }
+
+
 def build_stt() -> soniox.STT:
     return soniox.STT(
         params=soniox.STTOptions(
-            model=os.environ.get("TUTOR_STT_MODEL", "stt-rt-v5"),
+            model=os.environ.get("TUTOR_STT_MODEL", "stt-rt-v6"),
             language_hints=["sv"],
+            enable_speaker_diarization=diarization_enabled(),
             # Children pause mid-thought; wait longer than the default before a turn ends.
             max_endpoint_delay_ms=int(env_float("TUTOR_STT_MAX_ENDPOINT_MS", 2500)),
         )
@@ -332,6 +360,9 @@ class Tutor(Agent):
         # Set by the entrypoint: switch_student ends this lesson through it,
         # exactly like the browser's Avsluta event does.
         self.end_event: asyncio.Event | None = None
+        # Tracks Soniox speaker_id labels per turn so shared-microphone sessions
+        # can tell speakers apart without showing tags in browser captions.
+        self._speakers = SpeakerTurnTracker()
 
     # ---- board -----------------------------------------------------------------
 
@@ -690,6 +721,19 @@ class Tutor(Agent):
         return "Saved."
 
     async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
+        # Drop earlier side-chatter turns where the tutor called stay_quiet so
+        # background talk never accumulates in chat_ctx.
+        retained = self.chat_ctx.copy()
+        pruned = prune_quiet_turns(retained)
+        if pruned:
+            await self.update_chat_ctx(retained)
+            prune_quiet_turns(turn_ctx)
+            record_active("quiet_turns_pruned", {"count": pruned})
+
+        speaker_summary = self._speakers.format_turn(new_message)
+        if speaker_summary is not None:
+            record_active("turn_speakers", speaker_summary)
+
         if self.mode != "talking":
             # The child spoke during quiet work or a resource; the model decides whether to answer.
             await self.set_mode("talking")
@@ -704,10 +748,13 @@ class Tutor(Agent):
     def stt_node(self, audio, model_settings):
         events = Agent.default.stt_node(self, audio, model_settings)
         hold_s = hesitation_hold_s()
-        if hold_s <= 0:
-            return events
-        return hold_hesitations(events, hold_s=hold_s,
-                                record=lambda kind, data: record_active(kind, data))
+        if hold_s > 0:
+            events = hold_hesitations(events, hold_s=hold_s,
+                                      record=lambda kind, data: record_active(kind, data))
+        speakers = getattr(self, "_speakers", None)
+        if speakers is not None and diarization_enabled():
+            events = speakers.track_events(events)
+        return events
 
     # Tool calls arrive as structured calls and run as tools. Only the reply's words may
     # reach the voice, the caption and (through the caption) the chat history.
@@ -1302,8 +1349,9 @@ def prewarm(proc: JobProcess) -> None:
     # filter then loads its native side here: on 2026-11-14 the first import inside a
     # session blocked the loop for about a second and pushed the greeting back.
     noise.warm_up(noise.noise_cancellation_mode())
-    # Same for a misspelt TUTOR_TURN_DETECTION: fail at boot, not at a child's greeting.
+    # Same for a misspelt TUTOR_TURN_DETECTION or TUTOR_STT_DIARIZATION: fail at boot.
     turn_detection_options()
+    diarization_enabled()
     proc.userdata["vad"] = silero.VAD.load(min_silence_duration=0.5)
     warm_up()
     # The first analytics capture inside a session blocked the loop importing the
@@ -1408,10 +1456,7 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
         turn_handling=TurnHandlingOptions(
             **turn_detection_options(),
-            # TUTOR_INTERRUPT_MIN_S: how long sound must last before it stops the fox.
-            # 0.4 s let room noise cut it off; the dev setup tries 2.0 (2026-11-13).
-            interruption={"enabled": True, "mode": "vad",
-                          "min_duration": env_float("TUTOR_INTERRUPT_MIN_S", 0.4)},
+            interruption=interruption_options(),
         ),
         # One retry on the same route, 5 s each: the child should not wait a minute for a
         # slow provider. A route that still fails is the failover's or the apology's job.
