@@ -83,6 +83,10 @@ The current shape, described where it is kept current:
 - `server/README.md`: running the service locally, settings, tests, probes that run a real
   session, and the per-session debug log.
 - `screen/README.md` and `screen/NOTES.md`: how the screen is built today and why.
+- `design/atlas/` (`manifest.json` + WebP screenshots): CI-maintained screenshots of the
+  replayable user scenario (`?scenario=math-homework`, desktop and mobile). Use these real
+  screenshots as the base for visual feature proposals and image edits instead of ad-hoc
+  wireframes.
 - `deploy/README.md`: hosting an instance.
 
 The code is in `web/` (the page), `server/` (the voice worker and web service), `screen/`

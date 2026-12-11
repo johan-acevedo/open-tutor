@@ -23,6 +23,7 @@ import TopMenu from './components/TopMenu';
 import EndCard from './components/EndCard';
 import HomeworkTray from './components/HomeworkTray';
 import ScreenDemo from './components/ScreenDemo';
+import ScenarioPlayer from './components/ScenarioPlayer';
 import { useViewport } from './useViewport';
 import { usePhoneStage } from './phoneStage';
 import { htmlLang, t } from './locales/sv';
@@ -67,6 +68,18 @@ export default function App() {
       return new URLSearchParams(window.location.search).get('screen-demo') === '1';
     } catch {
       return false;
+    }
+  })();
+  // Deterministic replayable user scenario (?scenario=math-homework&step=...)
+  // used for CI visual atlas capture and scenario tests.
+  const scenarioParams = (() => {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const name = qs.get('scenario');
+      if (!name) return null;
+      return { name, step: qs.get('step'), band: bandFromSearch(window.location.search) };
+    } catch {
+      return null;
     }
   })();
   const { mobile, portrait, keyboard } = useViewport();
@@ -235,6 +248,7 @@ export default function App() {
     hasItem: session.items.length > 0,
     itemSignal: session.boardSignal,
   });
+  if (scenarioParams) return <ScenarioPlayer stepId={scenarioParams.step} bandOverride={scenarioParams.band} />;
   if (screenDemo) return <BandProvider band={band}><ScreenDemo /></BandProvider>;
   const { phase, profile } = session;
   const [profiles, setProfiles] = useState<Profile[]>([]);
