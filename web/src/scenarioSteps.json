@@ -1,0 +1,51 @@
+[
+  {
+    "id": "01-landing-first",
+    "title": "First visit landing (primary band)",
+    "description": "Warm paper start page for a new learner arriving at /ak1-6 with the fox companion.",
+    "phase": "profiles",
+    "band": "primary"
+  },
+  {
+    "id": "02-landing-returning",
+    "title": "Returning learner landing (Noa)",
+    "description": "Start page welcoming returning learner Noa with recent study notes.",
+    "phase": "profiles",
+    "band": "primary"
+  },
+  {
+    "id": "03-call-greeting",
+    "title": "Active call — greeting",
+    "description": "Live voice session arrival stage: companion greets Noa before the first board page.",
+    "phase": "live",
+    "band": "primary"
+  },
+  {
+    "id": "04-call-smart-screen",
+    "title": "Active call — Smart Screen teaching",
+    "description": "Mid-lesson teaching stage with interactive Smart Screen clock page and companion pointing.",
+    "phase": "live",
+    "band": "primary"
+  },
+  {
+    "id": "05-call-homework-tray",
+    "title": "Active call — homework tray open",
+    "description": "Learner has picked a photo of their math workbook and is about to share it with the tutor.",
+    "phase": "live",
+    "band": "primary"
+  },
+  {
+    "id": "06-call-quiet-work",
+    "title": "Active call — quiet work on division",
+    "description": "Second Smart Screen page (division) while the companion waits quietly for Noa to calculate.",
+    "phase": "live",
+    "band": "primary"
+  },
+  {
+    "id": "07-session-end",
+    "title": "Lesson ended — saved study notes",
+    "description": "Session end card summarizing what Noa practiced and what to try next time.",
+    "phase": "ended",
+    "band": "primary"
+  }
+]

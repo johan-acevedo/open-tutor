@@ -323,6 +323,24 @@ export const sv = {
   'review.exampleBody': '<h1>Enheter och samband</h1><div class="card"><p class="big">sträcka = hastighet × tid</p></div><p>Vilken enhet mäter sträcka?</p><ot-answer id="unit" label="Ditt svar"></ot-answer>',
   'review.exampleCaption': 'Vi börjar med vad vi vet.',
   'review.preparing': 'Förbereder tavlan',
+
+  // Replayable user scenario (?scenario=math-homework) for tests and CI UI atlas
+  'scenario.note1Topic': 'Bråk och halvor',
+  'scenario.note1Clicked': 'Ritade tårtbitar och såg direkt att 2/4 är lika mycket som 1/2',
+  'scenario.note1Tricky': 'Att jämföra tredjedelar och fjärdedelar utan bild',
+  'scenario.note1Next': 'Öva enkla bråk på tallinjen',
+  'scenario.note2Topic': 'Klockan — kvart över och halv',
+  'scenario.note2Clicked': 'Kollade lilla visaren först för att se vilken timme vi är på väg mot',
+  'scenario.note2Tricky': 'Skillnaden mellan halv sju och halv sex',
+  'scenario.note2Next': 'Testa fler tider med fem-minuterssteg',
+  'scenario.sessionTopic': 'Klockan halv sju och kort division',
+  'scenario.sessionClicked': 'Placerade båda visarna rätt på halv sju och räknade 84 / 4 i två steg',
+  'scenario.sessionTricky': 'Resten när första siffran inte går jämnt ut',
+  'scenario.sessionNext': 'Prova en divisionsuppgift med rest nästa gång',
+  'scenario.captionGreeting': 'Hej Noa! Kul att ses igen. Vad har du för matteläxa idag?',
+  'scenario.captionSmartScreen': 'Titta på den lilla visaren — den har nästan kommit fram till åtta, och den stora pekar på nian!',
+  'scenario.captionHomework': 'Visa gärna uppgiften så kollar vi på den tillsammans.',
+  'scenario.captionQuietWork': 'Ta den tid du behöver — säg till när du vill testa nästa steg.',
 } as const;
 
 export type SvKey = keyof typeof sv;
