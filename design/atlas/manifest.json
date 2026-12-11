@@ -1,7 +1,7 @@
 {
   "scenario": "math-homework",
-  "commit": "ff66ace",
-  "generated_at": "2026-12-11T10:14:30Z",
+  "commit": "eb0c66d",
+  "generated_at": "2026-12-11T10:19:00Z",
   "screens": [
     {
       "id": "01-landing-first-desktop",
@@ -16,7 +16,7 @@
       "pixel_width": 1440,
       "pixel_height": 900,
       "file": "01-landing-first-desktop.webp",
-      "bytes": 60450
+      "bytes": 60454
     },
     {
       "id": "02-landing-returning-desktop",
@@ -31,7 +31,7 @@
       "pixel_width": 1440,
       "pixel_height": 900,
       "file": "02-landing-returning-desktop.webp",
-      "bytes": 60052
+      "bytes": 60114
     },
     {
       "id": "03-call-greeting-desktop",
@@ -91,7 +91,7 @@
       "pixel_width": 1440,
       "pixel_height": 900,
       "file": "06-call-quiet-work-desktop.webp",
-      "bytes": 47908
+      "bytes": 48010
     },
     {
       "id": "07-session-end-desktop",
@@ -136,7 +136,7 @@
       "pixel_width": 780,
       "pixel_height": 1688,
       "file": "02-landing-returning-mobile.webp",
-      "bytes": 87680
+      "bytes": 87620
     },
     {
       "id": "03-call-greeting-mobile",
@@ -196,7 +196,7 @@
       "pixel_width": 780,
       "pixel_height": 1688,
       "file": "06-call-quiet-work-mobile.webp",
-      "bytes": 57418
+      "bytes": 57502
     },
     {
       "id": "07-session-end-mobile",
