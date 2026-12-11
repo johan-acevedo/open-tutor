@@ -4,6 +4,7 @@ import type { BoardItem, Note } from './protocol';
 import type { Pill, Pose } from './avatarState';
 import { divisionBody, klockanBody } from 'virtual:screen-demo';
 import { sv } from './locales/sv';
+import stepMeta from './scenarioSteps.json';
 
 export type ScenarioStepId =
   | '01-landing-first'
@@ -14,12 +15,15 @@ export type ScenarioStepId =
   | '06-call-quiet-work'
   | '07-session-end';
 
-export type ScenarioStep = {
+type StepMeta = {
   id: ScenarioStepId;
   title: string;
   description: string;
   band: BandId;
   phase: 'profiles' | 'live' | 'ended';
+};
+
+export type ScenarioStep = StepMeta & {
   /** Profiles present in the browser for landing steps. */
   profiles: Profile[];
   /** Active learner profile for live / ended steps. */
@@ -112,19 +116,8 @@ const WAITING_PILL: Pill = {
   animateBars: false,
 };
 
-/**
- * Canonical replayable user scenario ("Noa, åk 5 — matteläxa").
- * Shared between Vitest scenario tests, interactive browser playback
- * (`?scenario=math-homework&step=...`), and CI visual atlas capture
- * (`server/scripts/capture_atlas.py`).
- */
-export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
-  {
-    id: '01-landing-first',
-    title: 'First visit landing (primary band)',
-    description: 'Warm paper start page for a new learner arriving at /ak1-6 with the fox companion.',
-    band: 'primary',
-    phase: 'profiles',
+const STEP_STATES: Record<ScenarioStepId, Omit<ScenarioStep, keyof StepMeta>> = {
+  '01-landing-first': {
     profiles: [],
     learner: SCENARIO_LEARNER,
     items: [],
@@ -136,12 +129,7 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'fox',
     sessionNotes: [],
   },
-  {
-    id: '02-landing-returning',
-    title: 'Returning learner landing (Noa)',
-    description: 'Start page welcoming returning learner Noa with recent study notes.',
-    band: 'primary',
-    phase: 'profiles',
+  '02-landing-returning': {
     profiles: [SCENARIO_LEARNER],
     learner: SCENARIO_LEARNER,
     items: [],
@@ -153,12 +141,7 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'fox',
     sessionNotes: [],
   },
-  {
-    id: '03-call-greeting',
-    title: 'Active call — greeting',
-    description: 'Live voice session arrival stage: companion greets Noa before the first board page.',
-    band: 'primary',
-    phase: 'live',
+  '03-call-greeting': {
     profiles: [SCENARIO_LEARNER],
     learner: SCENARIO_LEARNER,
     items: [],
@@ -170,12 +153,7 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'fox',
     sessionNotes: [],
   },
-  {
-    id: '04-call-smart-screen',
-    title: 'Active call — Smart Screen teaching',
-    description: 'Mid-lesson teaching stage with interactive Smart Screen clock page and companion pointing.',
-    band: 'primary',
-    phase: 'live',
+  '04-call-smart-screen': {
     profiles: [SCENARIO_LEARNER],
     learner: SCENARIO_LEARNER,
     items: [KLOCKAN_ITEM],
@@ -187,12 +165,7 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'item',
     sessionNotes: [],
   },
-  {
-    id: '05-call-homework-tray',
-    title: 'Active call — homework tray open',
-    description: 'Learner has picked a photo of their math workbook and is about to share it with the tutor.',
-    band: 'primary',
-    phase: 'live',
+  '05-call-homework-tray': {
     profiles: [SCENARIO_LEARNER],
     learner: SCENARIO_LEARNER,
     items: [KLOCKAN_ITEM],
@@ -204,12 +177,7 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'item',
     sessionNotes: [],
   },
-  {
-    id: '06-call-quiet-work',
-    title: 'Active call — quiet work on division',
-    description: 'Second Smart Screen page (division) while the companion waits quietly for Noa to calculate.',
-    band: 'primary',
-    phase: 'live',
+  '06-call-quiet-work': {
     profiles: [SCENARIO_LEARNER],
     learner: SCENARIO_LEARNER,
     items: [KLOCKAN_ITEM, DIVISION_ITEM],
@@ -221,12 +189,7 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'item',
     sessionNotes: [],
   },
-  {
-    id: '07-session-end',
-    title: 'Lesson ended — saved study notes',
-    description: 'Session end card summarizing what Noa practiced and what to try next time.',
-    band: 'primary',
-    phase: 'ended',
+  '07-session-end': {
     profiles: [SCENARIO_LEARNER],
     learner: SCENARIO_LEARNER,
     items: [KLOCKAN_ITEM, DIVISION_ITEM],
@@ -238,7 +201,17 @@ export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = [
     phoneView: 'fox',
     sessionNotes: SESSION_NOTES,
   },
-];
+};
+
+/**
+ * Canonical replayable user scenario ("Noa, grade 5 — math homework").
+ * Step metadata comes from `scenarioSteps.json`, shared with
+ * `server/scripts/capture_atlas.py` so titles and descriptions cannot drift.
+ */
+export const MATH_HOMEWORK_SCENARIO: ScenarioStep[] = (stepMeta as StepMeta[]).map((meta) => ({
+  ...meta,
+  ...STEP_STATES[meta.id],
+}));
 
 export function findScenarioStep(stepId: string | null): ScenarioStep {
   if (stepId) {
@@ -248,7 +221,10 @@ export function findScenarioStep(stepId: string | null): ScenarioStep {
   return MATH_HOMEWORK_SCENARIO[0];
 }
 
-/** Fictional math workbook photo (SVG image file) for the homework tray step. */
+/**
+ * Fictional math workbook photo (SVG image fixture) for the homework tray step.
+ * Fixture-only: intentionally depicts a photographed textbook page with equations.
+ */
 export function makeSampleHomeworkFile(): File {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
     <defs>

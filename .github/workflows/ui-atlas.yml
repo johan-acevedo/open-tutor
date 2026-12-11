@@ -1,6 +1,13 @@
 name: UI Atlas
 
 on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'screen/**'
+      - 'design/bands/**'
+      - 'server/scripts/capture_atlas.py'
+      - '.github/workflows/ui-atlas.yml'
   push:
     branches: [main]
     paths:
@@ -15,12 +22,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: ui-atlas-main
+  group: ui-atlas-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   capture:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +46,12 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('server/uv.lock') }}
+
       - name: Install Python deps and Chromium
         working-directory: server
         run: |
@@ -48,15 +62,19 @@ jobs:
         working-directory: server
         run: uv run python scripts/capture_atlas.py
 
-      - name: Commit updated atlas
+      - name: Commit updated atlas on main
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Only commit when actual screenshots changed (avoid churning manifest timestamp alone).
-          if git diff --quiet -- design/atlas/*.webp && [ -z "$(git ls-files --others --exclude-standard design/atlas/)" ]; then
+          # Only commit if any WebP file was added/modified/deleted (ignore manifest-only timestamp churn).
+          if git diff --quiet -- design/atlas/*.webp && [ -z "$(git ls-files --others --exclude-standard design/atlas/*.webp)" ]; then
+            git checkout -- design/atlas/manifest.json 2>/dev/null || true
             echo "No screenshot changes — skipping commit."
             exit 0
           fi
-          git add design/atlas/
+          git add -A design/atlas/
           git commit -m "Update UI screenshot atlas [skip ci]"
+          git fetch origin main
+          git rebase origin/main
           git push origin HEAD:main

@@ -49,6 +49,34 @@ function locationBand(pathname: string): BandId {
 }
 
 export default function App() {
+  // Decide dev/scenario modes once before mounting LiveApp so hook counts
+  // never change across renders (fixes popstate/navigation Rules-of-Hooks).
+  const [mode] = useState(() => {
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const scenario = qs.get('scenario');
+      if (scenario) {
+        return { kind: 'scenario' as const, step: qs.get('step'), band: bandFromSearch(window.location.search) };
+      }
+      if (qs.get('screen-demo') === '1') {
+        return { kind: 'screen-demo' as const, band: locationBand(pathOf()) };
+      }
+    } catch {
+      /* ignore */
+    }
+    return { kind: 'live' as const };
+  });
+
+  if (mode.kind === 'scenario') {
+    return <ScenarioPlayer stepId={mode.step} bandOverride={mode.band} />;
+  }
+  if (mode.kind === 'screen-demo') {
+    return <BandProvider band={mode.band}><ScreenDemo /></BandProvider>;
+  }
+  return <LiveApp />;
+}
+
+function LiveApp() {
   // The page language follows the active locale (Swedish for now).
   useEffect(() => {
     try {
@@ -61,27 +89,6 @@ export default function App() {
   useEffect(() => {
     void initAnalytics().then(() => pageOpened());
   }, []);
-  // Dev-only Smart Screen demo: ?screen-demo=1 shows two example pages with
-  // patch/reveal/point buttons, no LiveKit session.
-  const screenDemo = (() => {
-    try {
-      return new URLSearchParams(window.location.search).get('screen-demo') === '1';
-    } catch {
-      return false;
-    }
-  })();
-  // Deterministic replayable user scenario (?scenario=math-homework&step=...)
-  // used for CI visual atlas capture and scenario tests.
-  const scenarioParams = (() => {
-    try {
-      const qs = new URLSearchParams(window.location.search);
-      const name = qs.get('scenario');
-      if (!name) return null;
-      return { name, step: qs.get('step'), band: bandFromSearch(window.location.search) };
-    } catch {
-      return null;
-    }
-  })();
   const { mobile, portrait, keyboard } = useViewport();
   // Single-domain flow (precedence: ?band= > path > host prefix >
   // server TUTOR_BAND > default). The band stays fixed during a call:
@@ -248,8 +255,6 @@ export default function App() {
     hasItem: session.items.length > 0,
     itemSignal: session.boardSignal,
   });
-  if (scenarioParams) return <ScenarioPlayer stepId={scenarioParams.step} bandOverride={scenarioParams.band} />;
-  if (screenDemo) return <BandProvider band={band}><ScreenDemo /></BandProvider>;
   const { phase, profile } = session;
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const fileRef = useRef<HTMLInputElement | null>(null);

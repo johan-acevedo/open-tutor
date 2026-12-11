@@ -4,6 +4,26 @@ Lead: the thread "state of the project" (Claude, 2026-11-12). The lead keeps thi
 Workers read it before starting and report against it. Decisions here were agreed with Johan
 on 2026-11-12 unless marked open.
 
+## 2026-12-11: replayable user scenario and CI UI screenshot atlas
+
+Added a deterministic, replayable 7-step user scenario (`?scenario=math-homework`, fictional
+learner Noa) and a CI-maintained WebP screenshot atlas under `design/atlas/` so agents and
+image-edit tools (e.g. Nano Banana) always have up-to-date ground-truth screenshots of the real
+app instead of stale mockups or ad-hoc wireframes.
+
+- **Single source of truth (`web/src/scenarioSteps.json` + `web/src/scenarios.ts` + `ScenarioPlayer.tsx`).**
+  Replays 7 real user moments using production components (`LandingPage`, `CallStage`, `PhoneStage`,
+  `TopMenu`, `BottomBar`, `HomeworkTray`, `EndCard`) with zero LiveKit/API dependencies. Shared
+  between Vitest (`web/src/scenario.test.tsx`, 16 tests) and Playwright capture.
+- **Playwright atlas capture (`server/scripts/capture_atlas.py`).** Serves built `web/dist`
+  locally, stubs external requests (offline), freezes CSS animations/transitions for
+  byte-deterministic captures, saves 14 compressed WebP images (desktop 1440×900 + mobile 390×844)
+  plus `design/atlas/manifest.json`, prunes stale `.webp` files, and fails on any console or
+  page error.
+- **CI workflow (`.github/workflows/ui-atlas.yml`).** Runs on PRs touching UI/screen files (QA
+  smoke check) and on pushes to `main`, committing updated WebP images + `manifest.json` with
+  `[skip ci]` only when `github.ref == 'refs/heads/main'` and screenshots actually changed.
+
 ## 2026-12-04: multi-speaker diarization, `stay_quiet` pruning, and interruption tuning
 
 Shared speakerphones (several students around one phone) and noisy rooms need the tutor to
